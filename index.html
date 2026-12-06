@@ -132,12 +132,22 @@
           </div>
           <div>
             <label class="block text-[11px] text-slate-500 mb-1">Status Pembayaran</label>
-            <select id="statusBayar" class="w-full border border-slate-300 rounded-xl p-2 text-xs bg-white">
+            <select id="statusBayar" onchange="toggleInputDp()" class="w-full border border-slate-300 rounded-xl p-2 text-xs bg-white">
               <option value="Lunas">Lunas</option>
               <option value="Belum Bayar">Belum Bayar</option>
               <option value="DP">DP</option>
             </select>
           </div>
+        </div>
+
+        <!-- BOX INPUT NOMINAL DP (MUNCUL SAAT STATUS = DP) -->
+        <div id="boxInputDp" class="hidden bg-amber-50 border border-amber-200 p-3 rounded-xl space-y-2">
+          <div class="flex justify-between items-center">
+            <label class="text-xs font-semibold text-amber-800">Nominal DP Diterima (Rp)</label>
+            <span id="textSisaDp" class="text-[11px] font-bold text-rose-600">Sisa: Rp 0</span>
+          </div>
+          <input type="number" id="inputNominalDp" oninput="hitungSisaDp()" placeholder="Contoh: 15000"
+            class="w-full border border-amber-300 bg-white rounded-xl p-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500" />
         </div>
 
         <button type="button" onclick="simpanPesanan()" id="btnSimpanPesanan"
@@ -264,7 +274,7 @@
       activeBtn.classList.remove("text-slate-600");
     }
 
-    // 3. LOGIKA KATALOG & KERANJANG
+    // 3. LOGIKA KATALOG, KERANJANG & DP
     function setModeBarang(mode) {
       modeBarang = mode;
       const btnKatalog = document.getElementById("modeKatalogBtn");
@@ -325,7 +335,6 @@
       keranjang.push({ nama: namaBarang, modal, jual, qty });
       renderKeranjang();
 
-      // Reset input barang
       document.getElementById("selectProduk").value = "";
       document.getElementById("inputNamaManual").value = "";
       document.getElementById("inputModal").value = "";
@@ -338,19 +347,22 @@
       renderKeranjang();
     }
 
+    function getTotalTagihanKeranjang() {
+      return keranjang.reduce((sum, i) => sum + i.jual * i.qty, 0);
+    }
+
     function renderKeranjang() {
       const container = document.getElementById("listKeranjang");
       if (keranjang.length === 0) {
         container.innerHTML = '<p class="text-xs text-slate-400">Belum ada barang ditambahkan.</p>';
         document.getElementById("textTotalBayar").innerText = "Rp 0";
+        hitungSisaDp();
         return;
       }
 
-      let totalBayar = 0;
       container.innerHTML = "";
       keranjang.forEach((item, idx) => {
         const subtotal = item.jual * item.qty;
-        totalBayar += subtotal;
         container.innerHTML += `
           <div class="flex justify-between items-center bg-slate-50 p-2.5 rounded-xl border border-slate-200">
             <div>
@@ -362,7 +374,27 @@
         `;
       });
 
-      document.getElementById("textTotalBayar").innerText = formatRp(totalBayar);
+      document.getElementById("textTotalBayar").innerText = formatRp(getTotalTagihanKeranjang());
+      hitungSisaDp();
+    }
+
+    function toggleInputDp() {
+      const status = document.getElementById("statusBayar").value;
+      const boxDp = document.getElementById("boxInputDp");
+      if (status === "DP") {
+        boxDp.classList.remove("hidden");
+        hitungSisaDp();
+      } else {
+        boxDp.classList.add("hidden");
+        document.getElementById("inputNominalDp").value = "";
+      }
+    }
+
+    function hitungSisaDp() {
+      const total = getTotalTagihanKeranjang();
+      const dp = Number(document.getElementById("inputNominalDp").value) || 0;
+      const sisa = Math.max(0, total - dp);
+      document.getElementById("textSisaDp").innerText = "Sisa: " + formatRp(sisa);
     }
 
     // 4. KIRIM DATA PESANAN KE BACKEND
@@ -371,11 +403,18 @@
       if (!customer) return alert("Nama customer wajib diisi!");
       if (keranjang.length === 0) return alert("Keranjang masih kosong!");
 
-      const detailItem = keranjang.map((i) => `${i.nama} (${i.qty}x)`).join(", ");
+      // Detail item pakai baris baru (\n) agar di Google Sheets turun ke bawah
+      const detailItem = keranjang.map((i) => `- ${i.nama} (${i.qty}x)`).join("\n");
       const totalModal = keranjang.reduce((sum, i) => sum + i.modal * i.qty, 0);
-      const totalBayar = keranjang.reduce((sum, i) => sum + i.jual * i.qty, 0);
+      const totalBayar = getTotalTagihanKeranjang();
       const metodeBayar = document.getElementById("metodeBayar").value;
       const statusBayar = document.getElementById("statusBayar").value;
+      const nominalDp = Number(document.getElementById("inputNominalDp").value) || 0;
+
+      if (statusBayar === "DP") {
+        if (nominalDp <= 0) return alert("Masukkan nominal DP yang diterima!");
+        if (nominalDp >= totalBayar) return alert("Nominal DP sama/melebihi total tagihan, pilih status Lunas saja!");
+      }
 
       const btn = document.getElementById("btnSimpanPesanan");
       btn.innerText = "Menyimpan...";
@@ -393,7 +432,8 @@
             totalModal,
             totalBayar,
             metodeBayar,
-            statusBayar
+            statusBayar,
+            nominalDp
           })
         });
         const data = await res.json();
@@ -401,6 +441,9 @@
         if (data.status === "success") {
           alert("Pesanan berhasil disimpan!");
           document.getElementById("namaCustomer").value = "";
+          document.getElementById("inputNominalDp").value = "";
+          document.getElementById("statusBayar").value = "Lunas";
+          toggleInputDp();
           keranjang = [];
           renderKeranjang();
           if (statusBayar !== "Lunas") await muatDataAwal();
@@ -415,39 +458,46 @@
       btn.disabled = false;
     }
 
-    // 5. DAFTAR PIUTANG & LUNASKAN
+    // 5. DAFTAR PIUTANG & PELUNASAN DP
     function renderDaftarPiutang() {
       document.getElementById("badgePiutang").innerText = daftarPiutang.length;
       const container = document.getElementById("listPiutangContainer");
 
       if (daftarPiutang.length === 0) {
-        container.innerHTML = '<div class="bg-white p-6 rounded-2xl text-center text-xs text-slate-400">Tidak ada tagihan piutang. Semua lunas!</div>';
+        container.innerHTML = '<div class="bg-white p-6 rounded-2xl text-center text-xs text-slate-400">Tidak ada tagihan piutang/DP. Semua lunas!</div>';
         return;
       }
 
       container.innerHTML = "";
       daftarPiutang.forEach((p) => {
+        const infoDpHtml = p.status === "DP"
+          ? `<p class="text-[11px] text-emerald-700 mt-1">Sudah DP: <strong>${formatRp(p.dp)}</strong> • Sisa Tagihan: <strong class="text-rose-600">${formatRp(p.sisa)}</strong></p>`
+          : `<p class="text-[11px] text-rose-600 mt-1">Sisa Tagihan: <strong>${formatRp(p.total)}</strong></p>`;
+
+        const teksTombol = p.status === "DP" ? "Lunaskan DP" : "Lunaskan";
+
         container.innerHTML += `
-          <div class="bg-white p-4 rounded-2xl shadow-sm border-l-4 border-amber-500 flex justify-between items-center gap-3">
+          <div class="bg-white p-4 rounded-2xl shadow-sm border-l-4 ${p.status === 'DP' ? 'border-indigo-500' : 'border-amber-500'} flex justify-between items-center gap-3">
             <div>
               <div class="flex items-center gap-2">
                 <span class="font-bold text-sm text-slate-800">${p.customer}</span>
-                <span class="text-[10px] bg-amber-100 text-amber-800 px-2 py-0.5 rounded-full font-semibold">${p.status}</span>
+                <span class="text-[10px] ${p.status === 'DP' ? 'bg-indigo-100 text-indigo-800' : 'bg-amber-100 text-amber-800'} px-2 py-0.5 rounded-full font-semibold">${p.status}</span>
               </div>
-              <p class="text-xs text-slate-600 mt-1">${p.detail}</p>
-              <p class="text-[11px] text-slate-400 mt-0.5">${p.tanggal} • Total: <strong class="text-slate-700">${formatRp(p.total)}</strong></p>
+              <p class="text-xs text-slate-600 mt-1 whitespace-pre-line">${p.detail}</p>
+              <p class="text-[11px] text-slate-400 mt-1">${p.tanggal} • Total Pesanan: <strong class="text-slate-700">${formatRp(p.total)}</strong></p>
+              ${infoDpHtml}
             </div>
-            <button onclick="lunaskanPiutang('${p.id}')"
+            <button onclick="lunaskanPiutang('${p.id}', ${p.sisa})"
               class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold px-3 py-2 rounded-xl shrink-0">
-              Lunaskan
+              ${teksTombol}
             </button>
           </div>
         `;
       });
     }
 
-    async function lunaskanPiutang(idPesanan) {
-      if (!confirm("Tandai pesanan ini sebagai LUNAS?")) return;
+    async function lunaskanPiutang(idPesanan, sisaTagihan) {
+      if (!confirm(`Terima pelunasan sebesar ${formatRp(sisaTagihan)} dan tandai LUNAS?`)) return;
 
       try {
         const res = await fetch(API_URL, {
@@ -461,7 +511,7 @@
         });
         const data = await res.json();
         if (data.status === "success") {
-          alert("Status berhasil diubah menjadi Lunas!");
+          alert("Pelunasan berhasil dicatat!");
           await muatDataAwal();
         } else {
           alert("Gagal: " + data.message);
