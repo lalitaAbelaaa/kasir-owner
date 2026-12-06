@@ -1,0 +1,515 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kasir Owner - Serabutan</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-100 text-slate-800 min-h-screen pb-10">
+
+  <!-- LAYAR LOGIN PIN -->
+  <div id="loginScreen" class="fixed inset-0 bg-slate-900/90 flex items-center justify-center p-4 z-50">
+    <div class="bg-white rounded-2xl shadow-xl p-6 w-full max-w-sm text-center">
+      <h1 class="text-xl font-bold text-slate-800 mb-1">Akses Khusus Owner</h1>
+      <p class="text-xs text-slate-500 mb-5">Masukkan PIN untuk membuka catatan usaha</p>
+      <input type="password" id="pinInput" placeholder="Masukkan PIN" inputmode="numeric"
+        class="w-full text-center tracking-widest text-xl border border-slate-300 rounded-xl p-3 mb-4 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+      <button onclick="loginOwner()" id="btnLogin"
+        class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-3 rounded-xl transition">
+        Masuk
+      </button>
+      <p id="loginError" class="text-red-500 text-xs mt-3 hidden"></p>
+    </div>
+  </div>
+
+  <!-- KONTEN UTAMA APLIKASI -->
+  <div id="mainApp" class="max-w-lg mx-auto p-4 hidden">
+    <!-- Header -->
+    <div class="flex justify-between items-center mb-4">
+      <div>
+        <h1 class="text-lg font-bold text-slate-800">Catatan Jualan Owner</h1>
+        <p class="text-xs text-slate-500">Terhubung ke Google Sheets</p>
+      </div>
+      <button onclick="muatDataAwal()" id="btnRefresh"
+        class="text-xs bg-white border border-slate-300 px-3 py-1.5 rounded-lg shadow-sm hover:bg-slate-50">
+        ↻ Sync Data
+      </button>
+    </div>
+
+    <!-- Navigasi Tab -->
+    <div class="grid grid-cols-3 gap-2 bg-slate-200 p-1 rounded-xl mb-5 text-xs font-semibold">
+      <button onclick="gantiTab('pesanan')" id="tab-pesanan" class="py-2 rounded-lg bg-white text-indigo-600 shadow-sm">
+        + Pesanan
+      </button>
+      <button onclick="gantiTab('piutang')" id="tab-piutang" class="py-2 rounded-lg text-slate-600">
+        Piutang (<span id="badgePiutang">0</span>)
+      </button>
+      <button onclick="gantiTab('pengeluaran')" id="tab-pengeluaran" class="py-2 rounded-lg text-slate-600">
+        Pengeluaran
+      </button>
+    </div>
+
+    <!-- ================= TAB 1: INPUT PESANAN ================= -->
+    <div id="view-pesanan" class="space-y-4">
+      <!-- Info Customer -->
+      <div class="bg-white p-4 rounded-2xl shadow-sm space-y-3">
+        <label class="block text-xs font-semibold text-slate-600">Nama Customer</label>
+        <input type="text" id="namaCustomer" placeholder="Contoh: Teh Rina"
+          class="w-full border border-slate-300 rounded-xl p-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+      </div>
+
+      <!-- Tambah Barang ke Keranjang -->
+      <div class="bg-white p-4 rounded-2xl shadow-sm space-y-3">
+        <div class="flex justify-between items-center">
+          <span class="text-xs font-bold text-slate-700">Tambah Item Barang</span>
+          <div class="flex gap-1 bg-slate-100 p-0.5 rounded-lg text-[11px]">
+            <button type="button" onclick="setModeBarang('katalog')" id="modeKatalogBtn"
+              class="px-2.5 py-1 rounded-md bg-indigo-600 text-white font-medium">Katalog</button>
+            <button type="button" onclick="setModeBarang('manual')" id="modeManualBtn"
+              class="px-2.5 py-1 rounded-md text-slate-600 font-medium">Custom/Manual</button>
+          </div>
+        </div>
+
+        <!-- Pilih dari Katalog -->
+        <div id="boxKatalog">
+          <select id="selectProduk" onchange="isiHargaDariKatalog()"
+            class="w-full border border-slate-300 rounded-xl p-2.5 text-sm bg-white">
+            <option value="">-- Pilih Barang dari Katalog --</option>
+          </select>
+        </div>
+
+        <!-- Ketik Manual -->
+        <div id="boxManual" class="hidden">
+          <input type="text" id="inputNamaManual" placeholder="Nama barang dadakan..."
+            class="w-full border border-slate-300 rounded-xl p-2.5 text-sm" />
+        </div>
+
+        <div class="grid grid-cols-3 gap-2">
+          <div>
+            <label class="block text-[11px] text-slate-500 mb-1">Harga Modal</label>
+            <input type="number" id="inputModal" placeholder="0"
+              class="w-full border border-slate-300 rounded-xl p-2 text-sm" />
+          </div>
+          <div>
+            <label class="block text-[11px] text-slate-500 mb-1">Harga Jual</label>
+            <input type="number" id="inputJual" placeholder="0"
+              class="w-full border border-slate-300 rounded-xl p-2 text-sm" />
+          </div>
+          <div>
+            <label class="block text-[11px] text-slate-500 mb-1">Qty</label>
+            <input type="number" id="inputQty" value="1" min="1"
+              class="w-full border border-slate-300 rounded-xl p-2 text-sm" />
+          </div>
+        </div>
+
+        <button type="button" onclick="tambahKeKeranjang()"
+          class="w-full bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold py-2.5 rounded-xl transition">
+          + Masukkan ke Keranjang
+        </button>
+      </div>
+
+      <!-- Daftar Keranjang -->
+      <div class="bg-white p-4 rounded-2xl shadow-sm space-y-3">
+        <h2 class="text-xs font-bold text-slate-700">Keranjang Pesanan</h2>
+        <div id="listKeranjang" class="space-y-2 text-xs text-slate-500">
+          Belum ada barang ditambahkan.
+        </div>
+
+        <div class="border-t pt-3 flex justify-between items-center text-sm font-bold">
+          <span>Total Tagihan:</span>
+          <span id="textTotalBayar" class="text-indigo-600">Rp 0</span>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2 pt-1">
+          <div>
+            <label class="block text-[11px] text-slate-500 mb-1">Metode Bayar</label>
+            <select id="metodeBayar" class="w-full border border-slate-300 rounded-xl p-2 text-xs bg-white">
+              <option value="Cash">Cash</option>
+              <option value="QRIS">QRIS</option>
+              <option value="Transfer">Transfer</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-[11px] text-slate-500 mb-1">Status Pembayaran</label>
+            <select id="statusBayar" class="w-full border border-slate-300 rounded-xl p-2 text-xs bg-white">
+              <option value="Lunas">Lunas</option>
+              <option value="Belum Bayar">Belum Bayar</option>
+              <option value="DP">DP</option>
+            </select>
+          </div>
+        </div>
+
+        <button type="button" onclick="simpanPesanan()" id="btnSimpanPesanan"
+          class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-3 rounded-xl text-sm shadow transition">
+          Simpan Pesanan
+        </button>
+      </div>
+    </div>
+
+    <!-- ================= TAB 2: DAFTAR PIUTANG ================= -->
+    <div id="view-piutang" class="hidden space-y-3">
+      <div id="listPiutangContainer" class="space-y-3"></div>
+    </div>
+
+    <!-- ================= TAB 3: CATAT PENGELUARAN ================= -->
+    <div id="view-pengeluaran" class="hidden">
+      <div class="bg-white p-4 rounded-2xl shadow-sm space-y-3">
+        <h2 class="text-sm font-bold text-slate-700">Catat Biaya Operasional</h2>
+        <div>
+          <label class="block text-xs text-slate-500 mb-1">Kategori</label>
+          <select id="kategoriPengeluaran" class="w-full border border-slate-300 rounded-xl p-2.5 text-sm bg-white">
+            <option value="Kemasan">Kemasan / Plastik</option>
+            <option value="Ongkir">Ongkir Kulakan</option>
+            <option value="Bensin">Bensin / Transport</option>
+            <option value="Lainnya">Lainnya</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs text-slate-500 mb-1">Keterangan</label>
+          <input type="text" id="ketPengeluaran" placeholder="Contoh: Beli plastik klip 1 pack"
+            class="w-full border border-slate-300 rounded-xl p-2.5 text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs text-slate-500 mb-1">Nominal (Rp)</label>
+          <input type="number" id="nominalPengeluaran" placeholder="12000"
+            class="w-full border border-slate-300 rounded-xl p-2.5 text-sm" />
+        </div>
+        <button type="button" onclick="simpanPengeluaran()" id="btnSimpanPengeluaran"
+          class="w-full bg-rose-600 hover:bg-rose-700 text-white font-semibold py-3 rounded-xl text-sm transition">
+          Simpan Pengeluaran
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // TEMPEL URL WEB APP APPS SCRIPT KAMU DI BAWAH INI (DI DALAM TANDA KUTIP)
+    // =========================================================================
+    const API_URL = "https://script.google.com/macros/s/AKfycbzddR12q55tpt7yOooEobUxaxj6dT2D-iMYViodD479ada65Dj_NuSZH3fYwPZnEWlBRw/exec";
+
+    let currentPin = "";
+    let daftarProduk = [];
+    let daftarPiutang = [];
+    let keranjang = [];
+    let modeBarang = "katalog";
+
+    const formatRp = (angka) => "Rp " + Number(angka).toLocaleString("id-ID");
+
+    // 1. LOGIN & MUAT DATA AWAL
+    async function loginOwner() {
+      const pin = document.getElementById("pinInput").value.trim();
+      if (!pin) return;
+
+      const btn = document.getElementById("btnLogin");
+      const errText = document.getElementById("loginError");
+      btn.innerText = "Memeriksa...";
+      btn.disabled = true;
+      errText.classList.add("hidden");
+
+      currentPin = pin;
+      const sukses = await muatDataAwal();
+
+      if (sukses) {
+        document.getElementById("loginScreen").classList.add("hidden");
+        document.getElementById("mainApp").classList.remove("hidden");
+      } else {
+        errText.innerText = "PIN salah atau gagal terhubung ke Google Sheets!";
+        errText.classList.remove("hidden");
+      }
+
+      btn.innerText = "Masuk";
+      btn.disabled = false;
+    }
+
+    async function muatDataAwal() {
+      const btnRefresh = document.getElementById("btnRefresh");
+      if (btnRefresh) btnRefresh.innerText = "Loading...";
+
+      try {
+        const res = await fetch(`${API_URL}?pin=${encodeURIComponent(currentPin)}`);
+        const data = await res.json();
+
+        if (data.status === "success") {
+          daftarProduk = data.produk;
+          daftarPiutang = data.piutang;
+          renderDropdownProduk();
+          renderDaftarPiutang();
+          if (btnRefresh) btnRefresh.innerText = "↻ Sync Data";
+          return true;
+        } else {
+          if (btnRefresh) btnRefresh.innerText = "↻ Sync Data";
+          return false;
+        }
+      } catch (err) {
+        console.error(err);
+        if (btnRefresh) btnRefresh.innerText = "↻ Sync Data";
+        return false;
+      }
+    }
+
+    // 2. NAVIGASI TAB
+    function gantiTab(namaTab) {
+      ["pesanan", "piutang", "pengeluaran"].forEach((tab) => {
+        document.getElementById(`view-${tab}`).classList.add("hidden");
+        const btn = document.getElementById(`tab-${tab}`);
+        btn.classList.remove("bg-white", "text-indigo-600", "shadow-sm");
+        btn.classList.add("text-slate-600");
+      });
+
+      document.getElementById(`view-${namaTab}`).classList.remove("hidden");
+      const activeBtn = document.getElementById(`tab-${namaTab}`);
+      activeBtn.classList.add("bg-white", "text-indigo-600", "shadow-sm");
+      activeBtn.classList.remove("text-slate-600");
+    }
+
+    // 3. LOGIKA KATALOG & KERANJANG
+    function setModeBarang(mode) {
+      modeBarang = mode;
+      const btnKatalog = document.getElementById("modeKatalogBtn");
+      const btnManual = document.getElementById("modeManualBtn");
+
+      if (mode === "katalog") {
+        document.getElementById("boxKatalog").classList.remove("hidden");
+        document.getElementById("boxManual").classList.add("hidden");
+        btnKatalog.className = "px-2.5 py-1 rounded-md bg-indigo-600 text-white font-medium";
+        btnManual.className = "px-2.5 py-1 rounded-md text-slate-600 font-medium";
+      } else {
+        document.getElementById("boxKatalog").classList.add("hidden");
+        document.getElementById("boxManual").classList.remove("hidden");
+        btnManual.className = "px-2.5 py-1 rounded-md bg-indigo-600 text-white font-medium";
+        btnKatalog.className = "px-2.5 py-1 rounded-md text-slate-600 font-medium";
+      }
+      document.getElementById("inputModal").value = "";
+      document.getElementById("inputJual").value = "";
+    }
+
+    function renderDropdownProduk() {
+      const select = document.getElementById("selectProduk");
+      select.innerHTML = '<option value="">-- Pilih Barang dari Katalog --</option>';
+      daftarProduk.forEach((p, index) => {
+        select.innerHTML += `<option value="${index}">${p.nama} (${formatRp(p.jual)})</option>`;
+      });
+    }
+
+    function isiHargaDariKatalog() {
+      const idx = document.getElementById("selectProduk").value;
+      if (idx === "") {
+        document.getElementById("inputModal").value = "";
+        document.getElementById("inputJual").value = "";
+        return;
+      }
+      const produk = daftarProduk[idx];
+      document.getElementById("inputModal").value = produk.modal;
+      document.getElementById("inputJual").value = produk.jual;
+    }
+
+    function tambahKeKeranjang() {
+      let namaBarang = "";
+      if (modeBarang === "katalog") {
+        const idx = document.getElementById("selectProduk").value;
+        if (idx === "") return alert("Pilih barang dari katalog dulu!");
+        namaBarang = daftarProduk[idx].nama;
+      } else {
+        namaBarang = document.getElementById("inputNamaManual").value.trim();
+        if (!namaBarang) return alert("Ketik nama barangnya dulu!");
+      }
+
+      const modal = Number(document.getElementById("inputModal").value) || 0;
+      const jual = Number(document.getElementById("inputJual").value) || 0;
+      const qty = Number(document.getElementById("inputQty").value) || 1;
+
+      if (jual <= 0) return alert("Harga jual harus diisi!");
+
+      keranjang.push({ nama: namaBarang, modal, jual, qty });
+      renderKeranjang();
+
+      // Reset input barang
+      document.getElementById("selectProduk").value = "";
+      document.getElementById("inputNamaManual").value = "";
+      document.getElementById("inputModal").value = "";
+      document.getElementById("inputJual").value = "";
+      document.getElementById("inputQty").value = 1;
+    }
+
+    function hapusItemKeranjang(index) {
+      keranjang.splice(index, 1);
+      renderKeranjang();
+    }
+
+    function renderKeranjang() {
+      const container = document.getElementById("listKeranjang");
+      if (keranjang.length === 0) {
+        container.innerHTML = '<p class="text-xs text-slate-400">Belum ada barang ditambahkan.</p>';
+        document.getElementById("textTotalBayar").innerText = "Rp 0";
+        return;
+      }
+
+      let totalBayar = 0;
+      container.innerHTML = "";
+      keranjang.forEach((item, idx) => {
+        const subtotal = item.jual * item.qty;
+        totalBayar += subtotal;
+        container.innerHTML += `
+          <div class="flex justify-between items-center bg-slate-50 p-2.5 rounded-xl border border-slate-200">
+            <div>
+              <p class="font-semibold text-slate-700">${item.nama} <span class="text-indigo-600">(${item.qty}x)</span></p>
+              <p class="text-[11px] text-slate-500">@ ${formatRp(item.jual)} | Subtotal: ${formatRp(subtotal)}</p>
+            </div>
+            <button onclick="hapusItemKeranjang(${idx})" class="text-rose-500 font-bold px-2">✕</button>
+          </div>
+        `;
+      });
+
+      document.getElementById("textTotalBayar").innerText = formatRp(totalBayar);
+    }
+
+    // 4. KIRIM DATA PESANAN KE BACKEND
+    async function simpanPesanan() {
+      const customer = document.getElementById("namaCustomer").value.trim();
+      if (!customer) return alert("Nama customer wajib diisi!");
+      if (keranjang.length === 0) return alert("Keranjang masih kosong!");
+
+      const detailItem = keranjang.map((i) => `${i.nama} (${i.qty}x)`).join(", ");
+      const totalModal = keranjang.reduce((sum, i) => sum + i.modal * i.qty, 0);
+      const totalBayar = keranjang.reduce((sum, i) => sum + i.jual * i.qty, 0);
+      const metodeBayar = document.getElementById("metodeBayar").value;
+      const statusBayar = document.getElementById("statusBayar").value;
+
+      const btn = document.getElementById("btnSimpanPesanan");
+      btn.innerText = "Menyimpan...";
+      btn.disabled = true;
+
+      try {
+        const res = await fetch(API_URL, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify({
+            pin: currentPin,
+            action: "tambahPesanan",
+            customer,
+            detailItem,
+            totalModal,
+            totalBayar,
+            metodeBayar,
+            statusBayar
+          })
+        });
+        const data = await res.json();
+
+        if (data.status === "success") {
+          alert("Pesanan berhasil disimpan!");
+          document.getElementById("namaCustomer").value = "";
+          keranjang = [];
+          renderKeranjang();
+          if (statusBayar !== "Lunas") await muatDataAwal();
+        } else {
+          alert("Gagal: " + data.message);
+        }
+      } catch (err) {
+        alert("Terjadi kesalahan koneksi saat menyimpan.");
+      }
+
+      btn.innerText = "Simpan Pesanan";
+      btn.disabled = false;
+    }
+
+    // 5. DAFTAR PIUTANG & LUNASKAN
+    function renderDaftarPiutang() {
+      document.getElementById("badgePiutang").innerText = daftarPiutang.length;
+      const container = document.getElementById("listPiutangContainer");
+
+      if (daftarPiutang.length === 0) {
+        container.innerHTML = '<div class="bg-white p-6 rounded-2xl text-center text-xs text-slate-400">Tidak ada tagihan piutang. Semua lunas!</div>';
+        return;
+      }
+
+      container.innerHTML = "";
+      daftarPiutang.forEach((p) => {
+        container.innerHTML += `
+          <div class="bg-white p-4 rounded-2xl shadow-sm border-l-4 border-amber-500 flex justify-between items-center gap-3">
+            <div>
+              <div class="flex items-center gap-2">
+                <span class="font-bold text-sm text-slate-800">${p.customer}</span>
+                <span class="text-[10px] bg-amber-100 text-amber-800 px-2 py-0.5 rounded-full font-semibold">${p.status}</span>
+              </div>
+              <p class="text-xs text-slate-600 mt-1">${p.detail}</p>
+              <p class="text-[11px] text-slate-400 mt-0.5">${p.tanggal} • Total: <strong class="text-slate-700">${formatRp(p.total)}</strong></p>
+            </div>
+            <button onclick="lunaskanPiutang('${p.id}')"
+              class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold px-3 py-2 rounded-xl shrink-0">
+              Lunaskan
+            </button>
+          </div>
+        `;
+      });
+    }
+
+    async function lunaskanPiutang(idPesanan) {
+      if (!confirm("Tandai pesanan ini sebagai LUNAS?")) return;
+
+      try {
+        const res = await fetch(API_URL, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify({
+            pin: currentPin,
+            action: "updateStatusBayar",
+            idPesanan
+          })
+        });
+        const data = await res.json();
+        if (data.status === "success") {
+          alert("Status berhasil diubah menjadi Lunas!");
+          await muatDataAwal();
+        } else {
+          alert("Gagal: " + data.message);
+        }
+      } catch (err) {
+        alert("Gagal terhubung ke server.");
+      }
+    }
+
+    // 6. SIMPAN PENGELUARAN
+    async function simpanPengeluaran() {
+      const kategori = document.getElementById("kategoriPengeluaran").value;
+      const keterangan = document.getElementById("ketPengeluaran").value.trim();
+      const nominal = Number(document.getElementById("nominalPengeluaran").value) || 0;
+
+      if (!keterangan || nominal <= 0) return alert("Lengkapi keterangan dan nominal!");
+
+      const btn = document.getElementById("btnSimpanPengeluaran");
+      btn.innerText = "Menyimpan...";
+      btn.disabled = true;
+
+      try {
+        const res = await fetch(API_URL, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify({
+            pin: currentPin,
+            action: "tambahPengeluaran",
+            kategori,
+            keterangan,
+            nominal
+          })
+        });
+        const data = await res.json();
+        if (data.status === "success") {
+          alert("Pengeluaran berhasil dicatat!");
+          document.getElementById("ketPengeluaran").value = "";
+          document.getElementById("nominalPengeluaran").value = "";
+        } else {
+          alert("Gagal: " + data.message);
+        }
+      } catch (err) {
+        alert("Gagal terhubung ke server.");
+      }
+
+      btn.innerText = "Simpan Pengeluaran";
+      btn.disabled = false;
+    }
+  </script>
+</body>
+</html>
