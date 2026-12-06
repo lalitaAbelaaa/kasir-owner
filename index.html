@@ -497,7 +497,16 @@
     }
 
     async function lunaskanPiutang(idPesanan, sisaTagihan) {
-      if (!confirm(`Terima pelunasan sebesar ${formatRp(sisaTagihan)} dan tandai LUNAS?`)) return;
+      const input = prompt(`Sisa tagihan: ${formatRp(sisaTagihan)}\nMasukkan nominal pembayaran yang diterima (Rp):`, sisaTagihan);
+      if (input === null) return; // Batal
+
+      const nominalBayar = Number(input);
+      if (isNaN(nominalBayar) || nominalBayar <= 0) {
+        return alert("Nominal pembayaran tidak valid!");
+      }
+      if (nominalBayar > sisaTagihan) {
+        return alert("Nominal melebihi sisa tagihan!");
+      }
 
       try {
         const res = await fetch(API_URL, {
@@ -506,12 +515,13 @@
           body: JSON.stringify({
             pin: currentPin,
             action: "updateStatusBayar",
-            idPesanan
+            idPesanan,
+            nominalBayar
           })
         });
         const data = await res.json();
         if (data.status === "success") {
-          alert("Pelunasan berhasil dicatat!");
+          alert(data.message);
           await muatDataAwal();
         } else {
           alert("Gagal: " + data.message);
